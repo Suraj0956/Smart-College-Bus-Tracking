@@ -1,0 +1,241 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  DRIVER
+  ADMIN
+  MANAGER
+}
+
+enum BusStatus {
+  ACTIVE
+  MAINTENANCE
+  INACTIVE
+}
+
+enum TripStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum LocationSource {
+  GPS
+  SIMULATED
+}
+
+enum NotificationType {
+  TRIP_STARTED
+  TRIP_ENDED
+  APPROACHING
+  ARRIVED
+  OVERSPEED
+  ROUTE_DEVIATION
+  DELAY
+  SOS
+  SYSTEM
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  phone        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  student        Student?
+  driver         Driver?
+  notifications  Notification[]
+  resolvedAlerts EmergencyAlert[] @relation("AlertResolver")
+
+  @@index([role])
+}
+
+model Student {
+  id           Int     @id @default(autoincrement())
+  userId       Int     @unique
+  enrollmentNo String  @unique
+  department   String?
+  year         Int?
+  busId        Int?
+  pickupStopId Int?
+
+  user       User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bus        Bus?  @relation(fields: [busId], references: [id], onDelete: SetNull)
+  pickupStop Stop? @relation(fields: [pickupStopId], references: [id], onDelete: SetNull)
+
+  @@index([busId])
+  @@index([pickupStopId])
+}
+
+model Driver {
+  id        Int    @id @default(autoincrement())
+  userId    Int    @unique
+  licenseNo String @unique
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bus    Bus?
+  trips  Trip[]
+  alerts EmergencyAlert[]
+}
+
+model Bus {
+  id             Int       @id @default(autoincrement())
+  busNumber      String    @unique
+  registrationNo String    @unique
+  capacity       Int
+  status         BusStatus @default(ACTIVE)
+  routeId        Int?
+  driverId       Int?      @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  route     Route?           @relation(fields: [routeId], references: [id], onDelete: SetNull)
+  driver    Driver?          @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  students  Student[]
+  trips     Trip[]
+  locations BusLocation[]
+  alerts    EmergencyAlert[]
+
+  @@index([routeId])
+}
+
+model Route {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  routeStops RouteStop[]
+  buses      Bus[]
+  trips      Trip[]
+}
+
+model Stop {
+  id        Int    @id @default(autoincrement())
+  name      String
+  latitude  Float
+  longitude Float
+  radiusM   Int    @default(100)
+
+  routeStops    RouteStop[]
+  students      Student[]
+  notifications Notification[]
+}
+
+model RouteStop {
+  id                 Int  @id @default(autoincrement())
+  routeId            Int
+  stopId             Int
+  sequence           Int
+  scheduledOffsetMin Int?
+
+  route Route @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  stop  Stop  @relation(fields: [stopId], references: [id], onDelete: Cascade)
+
+  @@unique([routeId, stopId])
+  @@unique([routeId, sequence])
+  @@index([stopId])
+}
+
+model Trip {
+  id          Int        @id @default(autoincrement())
+  busId       Int
+  driverId    Int
+  routeId     Int
+  status      TripStatus @default(ACTIVE)
+  isSimulated Boolean    @default(false)
+  startedAt   DateTime   @default(now())
+  endedAt     DateTime?
+  distanceKm  Float      @default(0)
+  maxSpeedKmh Float      @default(0)
+
+  bus           Bus              @relation(fields: [busId], references: [id])
+  driver        Driver           @relation(fields: [driverId], references: [id])
+  route         Route            @relation(fields: [routeId], references: [id])
+  locations     BusLocation[]
+  notifications Notification[]
+  alerts        EmergencyAlert[]
+
+  @@index([busId, status])
+  @@index([driverId])
+  @@index([startedAt])
+}
+
+model BusLocation {
+  id         Int            @id @default(autoincrement())
+  tripId     Int
+  busId      Int
+  latitude   Float
+  longitude  Float
+  speedKmh   Float?
+  heading    Float?
+  accuracy   Float?
+  source     LocationSource @default(GPS)
+  recordedAt DateTime       @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  bus  Bus  @relation(fields: [busId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, recordedAt])
+  @@index([busId, recordedAt])
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  tripId    Int?
+  stopId    Int?
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trip Trip? @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  stop Stop? @relation(fields: [stopId], references: [id], onDelete: SetNull)
+
+  @@unique([tripId, userId, stopId, type])
+  @@index([userId, isRead, createdAt])
+}
+
+model EmergencyAlert {
+  id           Int         @id @default(autoincrement())
+  driverId     Int
+  busId        Int
+  tripId       Int?
+  latitude     Float?
+  longitude    Float?
+  message      String?
+  status       AlertStatus @default(OPEN)
+  createdAt    DateTime    @default(now())
+  resolvedAt   DateTime?
+  resolvedById Int?
+
+  driver     Driver @relation(fields: [driverId], references: [id])
+  bus        Bus    @relation(fields: [busId], references: [id], onDelete: Cascade)
+  trip       Trip?  @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  resolvedBy User?  @relation("AlertResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([busId])
+}
