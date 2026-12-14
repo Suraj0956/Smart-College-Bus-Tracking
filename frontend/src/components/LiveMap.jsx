@@ -10,7 +10,7 @@ const stopIcon = (n, mine) =>
   L.divIcon({
     className: 'map-pin',
     html: `<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;
-      background:${mine ? '#16a34a' : '#4f46e5'};color:#fff;font:600 12px Inter,sans-serif;
+      background:${mine ? '#f59e0b' : '#0d9488'};color:#fff;font:600 12px Inter,sans-serif;
       border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35)">${n}</div>`,
     iconSize: [28, 28],
     iconAnchor: [14, 14],
@@ -144,7 +144,7 @@ export default function LiveMap({ stops = [], pickupStopId, bus, busNumber, isSi
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        {points.length > 1 && <Polyline positions={points} pathOptions={{ color: '#4f46e5', weight: 5, opacity: 0.7 }} />}
+        {points.length > 1 && <Polyline positions={points} pathOptions={{ color: '#0d9488', weight: 6, opacity: 0.8 }} />}
 
         {stops.map((s) => {
           const mine = s.id === pickupStopId;
